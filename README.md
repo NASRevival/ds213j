@@ -15,7 +15,7 @@ A small kernel in flash loads Linux from SATA. Debian 13 armhf, the
 **Installing the flash loader replaces the DSM kernel.** Prepare a
 recovery path before you start. We have only tested the DS213j.
 
-| Goal | Guide (in German) |
+| Goal | Guide |
 |---|---|
 | Install with root SSH access and a recovery plan | [Installation](AGENTS.md) |
 | Build PBS, the kernel and Debian | [Build instructions](BUILD.md) |

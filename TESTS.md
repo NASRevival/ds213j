@@ -1,43 +1,44 @@
-# Testprotokoll vom 23. Dezember 2026
+**English** · [Deutsch](TESTS.de.md) · [Overview](README.md)
 
-## Hardware mit der vorherigen privaten Installation
+# Test report, 23 December 2026
 
-Die DS213j lieferte eine vollständige Container-Sicherung aus dem lokalen
-Btrfs-Mirror. Die Arbeitsstation las die beiden dynamischen Indizes,
-prüfte Konfiguration und Indizes gegen das Manifest sowie die Prüfsummen
-aller 593 Nutzdatenblöcke und zwei Metadatenblöcke. Nutzdatenumfang
-1.393.025.830 Byte. Für diesen Test war die Sicherung unverschlüsselt.
+## Hardware test using the earlier private installation
 
-Auf Proxmox wurde der gesplittete PXAR-Datenstrom mit pxar in einem
-unprivilegierten Benutzer-Namensraum extrahiert und per pct restore mit
-eigener Identität ohne Netzwerkkarte, Host-Mounts oder Autostart importiert.
-Systemd, Docker und Mosquitto starteten. Der Broker antwortete über
-Loopback auf MQTT CONNECT mit 20 02 00 00 und auf PINGREQ mit D0 00.
-Der Testgast und seine temporären Dateien wurden entfernt. Der Quellgast
-lief durch. Der Hypervisor erhielt keine NAS-Zugangsdaten.
+The DS213j supplied a complete, unencrypted container backup from its local
+Btrfs mirror. The workstation read both dynamic indexes, checked the
+configuration and indexes against the manifest and verified the digests of
+all 593 payload chunks and two metadata chunks. The payload contained
+1,393,025,830 bytes.
 
-Damit ist ein Container samt Dienst geprüft. Diese Prüfung deckt weder
-alle Gäste noch verschlüsselte Sicherungen oder einen vollständigen
-Disaster-Recovery-Fall ab. Sie ersetzt keinen weiteren Test des RC auf
-echter Hardware. Keine Änderung des produktiven Flash für diesen RC.
+On Proxmox VE, we extracted the split PXAR archive with `pxar` in an
+unprivileged user namespace. We imported it through `pct restore` with
+a new identity, no external network interface, no host mounts and no
+autostart. Systemd, Docker and Mosquitto started. Over loopback, the
+broker answered MQTT CONNECT with `20 02 00 00` and PINGREQ with `D0 00`.
+We removed the test guest and temporary files. The original guest kept
+running. The hypervisor received no NAS credentials.
 
-## Wiederholbare Tests
+This exercise covered one container and its service. It did not cover
+every guest, encrypted backups or full disaster recovery. RC1 still
+needs its own hardware test. We left production flash unchanged.
 
-* scripts/check prüft die Shell-Syntax, Archivfilter, simulierte
-  Lüfter- und Tastenereignisse, Panel, RTC-Zeitpunkte und Wartungslogik.
-  Die Wartungstests enthalten absichtlich simulierte Fehlerfälle.
-* Der Test aus lab/ds213j-boot prüft Header, CRC, DTB und Größe des
-  Loaders. Mit Docker/QEMU muss eine einzelne gültige Bootpartition
-  zur SSH-Anmeldung führen. Ohne Treffer und bei doppeltem Label muss
-  der generische Loader anhalten.
-* Die Recovery-Variante formatiert nur eine virtuelle 256-MiB-Platte
-  und liest die Testdatei nach erneutem Mount.
-* Der Systemtest startet die Disk-Kernel-Stufe direkt unter QEMU.
-  Er erwartet Schlüssel-Login, UID 0, drei beschreibbare Mounts, PBS,
-  einen Verify-Lauf auf dem leeren Teststore und persistente Dateien
-  nach dem Reboot. Die optionale RAID-Probe läuft auf Wegwerfplatten.
+## Repeatable tests
 
-Für den RAID-Test zusätzlich vor dem Systemtest aus AGENTS.md ausführen.
+* `scripts/check` tests shell syntax, archive filters, simulated fan and
+  button events, panel signals, RTC scheduling and maintenance logic.
+  The maintenance tests deliberately simulate failures.
+* The loader test in `lab/ds213j-boot` checks the header, CRC, DTB and image
+  size. In Docker/QEMU a single matching boot partition must allow SSH
+  access. The generic loader must stop if zero or two partitions match.
+* The recovery test formats only a disposable 256 MiB virtual disk and
+  reads the test file after remounting it.
+* The system test boots the disk kernel directly in QEMU. It checks SSH
+  key authentication, UID 0, three writable mounts, PBS, a verification
+  job on an empty test store and file persistence across a reboot.
+  The optional RAID test uses disposable virtual disks.
+
+For the optional RAID test, run the following just before
+`test-system.sh` in the [installation guide](AGENTS.md).
 
 ```bash
 mkdir "$P/debs"
@@ -45,20 +46,20 @@ tar -xf "$R/btrfs-armhf.tar" -C "$P/debs"
 export BTRFS_TEST_DEBS="$P/debs"
 ```
 
-Die QEMU-Tests bilden weder Synology U-Boot noch die tatsächliche
-SATA-Spannungsversorgung oder den MSP430 nach.
+QEMU does not emulate Synology U-Boot, the physical SATA power supply
+or the MSP430 controller.
 
-## Ergebnis RC1
+## RC1 results
 
-| Prüfung | Beobachtung |
+| Test | Result |
 |---|---|
-| PBS-Patch auf festgelegtem Upstream | Alle 28 Dateien stimmen mit dem Arbeitsstand überein. Cargo check für API, Proxy und Manager unter armhf bestanden, Warnungen in BUILD.md. |
-| Loader | 2.918.608 Byte, 30.512 Byte Reserve. SSH bei einem Treffer, korrekter Halt bei null und zwei Treffern. |
-| Rettungsdisk | Root per SSH, sfdisk, mkfs.ext4 und recovery-write-ok. |
-| Personalisiertes System | operator mit sudo und root per Schlüssel, ext4-Mounts rw, aktiver Swap, SMART-Werkzeuge, PBS Verify mit TASK OK. |
-| Neustart | reboot-write-read-ok für Root, Loader und Datastore. |
-| Zwei zusätzliche Testplatten | Daten, Metadaten und System unter RAID1, Scrub ohne Fehler. btrfs-reboot-ok und alle fünf Fehlerzähler je Platte null. |
-| Archivprüfung | System und PBS bestanden. Die Prüfung umfasst die komprimierten Boot-Initramfs. |
+| PBS patch on the pinned upstream revision | All 28 files matched the working tree. The API, proxy and manager passed `cargo check` on armhf. See [compiler warnings](BUILD.md#validate-the-arm-toolchain). |
+| Loader | 2,918,608 bytes with 30,512 bytes to spare. SSH worked with a single match. The loader stopped with zero or two matches. |
+| Recovery disk | Root SSH, `sfdisk`, `mkfs.ext4` and `recovery-write-ok`. |
+| Personalized system | `operator` with sudo, root SSH by key, writable ext4 mounts, active swap, SMART tools and PBS verification with `TASK OK`. |
+| Reboot | `reboot-write-read-ok` for root, loader and datastore. |
+| Two additional test disks | RAID1 for data, metadata and system blocks. Scrub completed without errors. The test reported `btrfs-reboot-ok` and all five error counters were zero on each disk. |
+| Archive audit | Both the system and PBS archives passed. The audit includes compressed boot initramfs images. |
 
-Der virtuelle Scrub umfasste nur 288 KiB. Dieser Test prüft die Funktion,
-nicht den Durchsatz einer produktiven Spiegelung.
+The virtual scrub covered just 288 KiB. It tested functionality and
+cannot predict throughput on a production mirror.

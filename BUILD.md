@@ -1,20 +1,22 @@
-# Eigenbau aus den Quellen
+**English** · [Deutsch](BUILD.de.md) · [Overview](README.md)
 
-Arbeitsstation mit Linux x86-64, Docker, Bash, Git, zstd, OpenSSH,
-Python 3 und initramfs-tools-core. Alle QEMU-Aufrufe laufen in Docker.
-Ausgaben enthalten zeitweise Schlüssel. Mit umask 077 arbeiten. Die
-Build-Verzeichnisse dürfen keine früheren Installationen enthalten.
-Debian- und Proxmox-Repositories verändern sich. Für reproduzierbare
-Wiederholungen Paketspiegel, Compiler, Container-Digests und Quellstände
-archivieren. Der RC ist kein Nachweis bitidentischer Neubauten.
+# Build from source
 
-## 1. PBS und UI
+Use a Linux x86-64 workstation with Docker, Bash, Git, zstd, OpenSSH,
+Python 3 and initramfs-tools-core. Run QEMU only in Docker. Build artifacts
+can contain keys, so use `umask 077` and fresh directories. Debian and
+Proxmox package repositories change over time. Archive the package mirrors,
+compiler versions, container digests and source revisions if you need to
+repeat a build. RC1 has not been shown to be bit-for-bit reproducible.
 
-Die drei Git-Repositories als Geschwisterverzeichnisse auschecken.
-Der PBS-Fork enthält die DS213j-Konfiguration und setzt die CPU-Flags.
-Der Builder liefert die Docker-Toolchain. Aus dem Verzeichnis ds213j
-starten und KEY vorher auf den Pfad des eigenen Ed25519-Schlüssels setzen.
-Nur die öffentliche Datei wird verwendet.
+## 1. Build PBS and collect web assets
+
+Clone [proxmox-backup](https://github.com/NASRevival/proxmox-backup),
+[backup-builder](https://github.com/NASRevival/backup-builder) and
+[ds213j](https://github.com/NASRevival/ds213j) into sibling directories.
+The PBS fork selects the DS213j profile and CPU flags. The builder provides
+the Docker toolchain. Start in `ds213j` and set `KEY` to the path of your
+local Ed25519 key. This step uses only the public file at `$KEY.pub`.
 
 ```bash
 set -euo pipefail
@@ -29,20 +31,21 @@ install -m 755 build/pbs/target/arm-lab/arm-unknown-linux-gnueabihf/release/prox
 scripts/inputs "$KEY.pub"
 ```
 
-Die Eingaben für Debian liegen danach unter build/input. Der verwendete
-PBS-Commit ist in build/pbs/lab/profile vermerkt.
+Debian build inputs are now in `build/input`. The selected PBS commit
+is recorded in `build/pbs/lab/profile`.
 
-## 2. Debian-Basis und Board-Kernel
+## 2. Prepare Debian and the board kernel
 
-1. Die [ARM-VM](https://github.com/NASRevival/backup-builder/tree/main/lab/armv7) einrichten. build/input und
-   lab/ds213j-debian per SSH in die VM kopieren. Für die Beispiele heißen
-   die Zielverzeichnisse /var/tmp/ds213j-input und /var/tmp/recipe.
-   Bei Bedarf die virtuelle Systemplatte vorher vergrößern.
-2. In /var/tmp/recipe die [Bootstrap-Schritte](lab/ds213j-debian/README.md)
-   ausführen. Die Netzverbindung muss Debian trixie erreichen. Die
-   fertige Installation vor dem Export nicht booten. Das exportierte
-   ds213j-root.tar.zst privat auf den PC zurückkopieren.
-3. Im Quellbaum vorbereiten. Nur ein armmp-Kernel darf enthalten sein.
+1. Set up the [ARM VM](https://github.com/NASRevival/backup-builder/tree/main/lab/armv7).
+   Enlarge its virtual system disk first if needed. Copy `build/input` to
+   `/var/tmp/ds213j-input` and `lab/ds213j-debian` to `/var/tmp/recipe`
+   in the guest over SSH.
+2. Run the [bootstrap steps](lab/ds213j-debian/README.md) from
+   `/var/tmp/recipe`. The VM needs network access to Debian trixie.
+   Do not boot the new installation before exporting it. Transfer
+   `ds213j-root.tar.zst` securely back to the workstation.
+3. In the repository root, prepare the files below. The archive must
+   contain exactly one armmp kernel.
 
 ```bash
 P=$PWD/build/kernel
@@ -54,14 +57,14 @@ test -s "$P/config"
 cd lab
 ```
 
-Im Abschnitt [Private build](lab/ds213j-kernel/README.md) bis einschließlich
-builder /recipe/assemble und dem chown-Schritt arbeiten. Der Builder nutzt
-linux-source-6.12 in Version 6.12.121-1. Fehlt diese Version, einen
-passenden archivierten Debian-Spiegel verwenden. Kernel, DTB und Initramfs
-immer gemeinsam austauschen. Den Test mit dem personalisierten System
-aus Schritt 3 ausführen. Zurück in die Projektwurzel wechseln.
+Follow [Private build](lab/ds213j-kernel/README.md) through
+`builder /recipe/assemble` and the ownership change. The builder uses
+`linux-source-6.12` version `6.12.121-1`. If unavailable, use a matching
+archived Debian mirror. Always replace the kernel, DTB and initramfs
+together. Stay in `lab` for the first command below. Test the personalized
+system after packaging.
 
-## 3. Loader, Paket und Abnahme
+## 3. Build the loader, package the image and test it
 
 ```bash
 cd ..
@@ -75,26 +78,28 @@ cp build/loader/images/{mtd1-kernel.uImage,armada-370-synology-ds213j.dtb} dist/
 for f in dist/*.tar.zst; do zstd -dc "$f" | python3 scripts/audit.py; done
 ```
 
-Optional die [Offline-Pakete](lab/ds213j-kernel/README.md) nach der
-Anleitung im Abschnitt Two-device Btrfs test im Verzeichnis lab
-erstellen. Dann im Projektverzeichnis abschließen.
+To include optional [offline packages](lab/ds213j-kernel/README.md),
+follow the **Two-device Btrfs test** instructions from the `lab` directory.
+Return to the repository root. Skip the first line below if you did not
+build those packages. Always generate the checksums.
 
 ```bash
 tar -C "$P/debs" -cf dist/btrfs-armhf.tar .
 (cd dist && sha256sum -- *.tar* *.dtb *.uImage packages.tsv > SHA256SUMS)
 ```
 
-Die Anleitung [AGENTS.md](AGENTS.md) ab Abschnitt 2 mit R=$PWD/dist
-und einer frischen Testidentität durchlaufen. Tests und Geheimnisprüfung
-vor jeder Veröffentlichung wiederholen. Keine Images aus gebooteten
-Installationen erzeugen. Das Filterprogramm ist nur eine Zusatzprüfung.
+Follow [section 2 of the installation guide](AGENTS.md#2-personalize-debian-and-the-recovery-disk)
+with `R=$PWD/dist` and a fresh test identity. Repeat the tests and secret
+checks before every release. Never generate distribution images from a
+system that has already booted. The archive filter is only one part of
+the review.
 
-## Validierung der ARM-Werkzeugkette
+## Validate the ARM toolchain
 
-Eine Offline-Prüfung mit cargo check und dem arm-unknown-linux-gnueabihf
-Target ist ein schneller Zwischenschritt. Sie ersetzt weder den Linker
-noch einen Starttest. Der verwendete Rust-Compiler warnt bei mehreren
-ARM-Feature-Flags, unter anderem vfp3d16 und hwdiv, und meldet eine
-künftige Inkompatibilität in num-bigint-dig 0.8.4. Bei Toolchain-Wechsel
-die generierten ARM-Instruktionen und den Start mit deaktiviertem NEON
-und VFP-D32 erneut prüfen. Keine QEMU-Ausführung außerhalb von Docker.
+An offline `cargo check` for `arm-unknown-linux-gnueabihf` provides early
+feedback. You still need to link the binaries and boot the system.
+The Rust compiler warns about several ARM feature flags, including
+`vfp3d16` and `hwdiv`, and reports a future incompatibility in
+`num-bigint-dig 0.8.4`. After changing toolchains, inspect the generated
+ARM instructions and repeat the boot test with NEON and VFP-D32 disabled.
+Run QEMU inside Docker.
