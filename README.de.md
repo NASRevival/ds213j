@@ -12,10 +12,10 @@ Der Start aus dem Flash ersetzt den DSM-Kernel. Andere Modelle sind ungetestet.
 
 | Ziel | Einstieg |
 |---|---|
-| Installation mit Root-SSH und Rückweg | [Anleitung für Mensch und Agent](AGENTS.md) |
-| PBS, Kernel und Debian selbst bauen | [Build](BUILD.md) |
-| Funktionsumfang und Grenzen des Kandidaten | [Tests](TESTS.md) |
-| Vor einer öffentlichen Freigabe | [Freigabe](RELEASE.md) |
+| Installation mit Root-SSH und Rückweg | [Anleitung für Mensch und Agent](AGENTS.de.md) |
+| PBS, Kernel und Debian selbst bauen | [Build](BUILD.de.md) |
+| Funktionsumfang und Grenzen des Kandidaten | [Tests](TESTS.de.md) |
+| Vor einer öffentlichen Freigabe | [Freigabe](RELEASE.de.md) |
 
 ## Messwerte auf der DS213j
 

@@ -1,42 +1,47 @@
-# Checkliste für eine Binärveröffentlichung
+**English** · [Deutsch](RELEASE.de.md) · [Overview](README.md)
 
-Der Quellcode ist öffentlich. RC1 war ein interner Teststand.
+# Binary release checklist
 
-## Freigabeschritte
+The source code is public. RC1 was an internal test build.
 
-1. Autorenschaft und Lizenz für den eigenen Code festlegen. NOTICE enthält
-   die Angaben zum PBS-Upstream. Für Kernel, Debian-Pakete, Rust-Crates,
-   Webassets, termproxy und Werkzeuge Lizenztexte und vollständige
-   korrespondierende Quellen einschließlich aller Patches und Buildrezepte
-   passend zu den angebotenen Binärständen zusammenstellen. Vorher
-   keine öffentliche Binärdistribution. Keine DSM-Dateien oder SPI-Dumps.
-2. Neubau in sauberer Umgebung aus dem veröffentlichten Quellstand.
-   Container-Digests und Paketstände protokollieren. RC1 wurde aus einem
-   vor dem Einsatz erzeugten Build-Tar mit bereits integrierten ARM-Binaries
-   abgeleitet. Die Namen des Administrationskontos wurden vor dem Verpacken
-   auf operator normalisiert. Der Eigenbau legt operator direkt an.
-3. scripts/check mit absolutem Release-Verzeichnis, Loader-Tests und
-   AGENTS.md Abschnitt 2 durchlaufen. Teste zusätzlich die Btrfs-Variante.
-   Alle Tar-Dateien, eingebetteten Initramfs, Kernel-Konfigurationen,
-   Git-Commits und Binärstrings auf personenbezogene Daten und Schlüssel
-   prüfen. Der automatische Filter ist keine vollständige Geheimnisprüfung.
-4. Eine zweite DS213j mit leerer Platte, eigenem Backup und serieller
-   Rückfallebene für die physische Abnahme verwenden. Netzwerk, SSH,
-   Dateisysteme, beide SATA-Bays, Kühlung, Power-Taste, Stromwiederkehr,
-   RTC und WoL testen. Pull, Verify und isolierten Restore wiederholen.
-5. Signiertes Tag und signierte SHA256SUMS samt separat verifizierbarem
-   öffentlichem Schlüssel bereitstellen. Nur die in README genannten
-   generischen Dateien, Dokumentation und zugehörigen Quellen freigeben.
-   Keine Datei unter private, keine known_hosts und kein disk.img hochladen.
+## Before publishing
 
-## Prüfsummen lokal prüfen
+1. Confirm authorship and the license for project code. [NOTICE](NOTICE)
+   contains the upstream PBS attribution. Collect the license texts and
+   complete corresponding sources for the kernel, Debian packages, Rust
+   crates, web assets, termproxy and tools. Include patches and build
+   recipes matching the binaries. Complete this before distributing
+   binaries. Exclude DSM files and SPI dumps.
+2. Rebuild from the published sources in a clean environment. Record
+   container digests and package versions. RC1 came from a pre-deployment
+   build archive that already included ARM binaries. We normalized the
+   administrator account name to `operator` before packaging. The source
+   build creates `operator` directly.
+3. Run `scripts/check` with an absolute release path, the loader tests and
+   [section 2 of the installation guide](AGENTS.md#2-personalize-debian-and-the-recovery-disk).
+   Include the [optional RAID test](TESTS.md). Inspect all tar archives,
+   embedded initramfs images, kernel configurations, Git commits and
+   binary strings for personal data and keys. Automated filters cannot
+   detect every secret.
+4. Use a second DS213j with a blank disk, its own backup and a serial
+   recovery option for hardware acceptance. Test networking, SSH,
+   filesystems, both SATA bays, cooling, the power button, recovery after
+   power loss, RTC and Wake-on-LAN. Repeat the pull, verification and
+   isolated restore.
+5. Provide a signed tag and signed `SHA256SUMS` with an independently
+   verifiable public key. Publish only the generic files listed in the
+   [README](README.md), documentation and corresponding sources. Never
+   upload anything under `private/`, any `known_hosts` file or `disk.img`.
 
-Nach dem Entpacken der RC-Dateien im Quellbaum ausführen.
+## Verify checksums locally
+
+After unpacking the release candidate, run this from the repository root.
+Replace the example path with the absolute path to the release directory.
 
 ```bash
-scripts/check /absoluter/pfad/zum/release
+scripts/check /absolute/path/to/release
 ```
 
-Der Check führt keine Befehle auf dem NAS aus. Die Meldungen errors und
-aborted im simulierten Wartungstest gehören zum Negativtest. Maßgeblich
-sind der Exit-Code und die abschließenden Meldungen der Archivprüfung.
+The check runs locally and executes no commands on the NAS. The simulated
+maintenance test prints `errors` and `aborted` for intentional failure
+cases. Check the exit status and the final archive audit messages.
