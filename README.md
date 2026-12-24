@@ -1,68 +1,77 @@
-> NASRevival veröffentlicht hier nur Quellcode und Bauanleitungen. RC1 beschreibt einen internen Teststand. Es stehen keine fertigen Images zum Download bereit.
+**English** · [Deutsch](README.de.md)
 
-# Debian + PBS für die Synology DS213j
+# Debian and Proxmox Backup Server on the Synology DS213j
 
-Ein inoffizieller Port für die **DS213j mit Armada 370 und 512 MiB RAM**.
-Ziel ist eine zweite, selbstständig abrufende Backup-Kopie. Ein kleiner
-Flash-Kernel lädt Linux von SATA. Debian 13 armhf, der angepasste Kernel
-6.12.121-ds213j2 und Proxmox Backup Server 4.2.15 laufen von Platte.
-Der Start aus dem Flash ersetzt den DSM-Kernel. Andere Modelle sind ungetestet.
+This experimental port turns a **DS213j with a single-core Armada 370 and
+512 MiB of RAM** into a second backup server. The NAS pulls backups from
+another PBS instance, so the hypervisor does not need credentials for the
+NAS.
 
-| Ziel | Einstieg |
+**Source and build instructions only.** RC1 refers to an internal test
+build. There are no prebuilt images available for download.
+
+A small kernel in flash loads Linux from SATA. Debian 13 armhf, the
+6.12.121-ds213j2 kernel and Proxmox Backup Server 4.2.15 run from disk.
+**Installing the flash loader replaces the DSM kernel.** Prepare a
+recovery path before you start. We have only tested the DS213j.
+
+| Goal | Guide (in German) |
 |---|---|
-| Installation mit Root-SSH und Rückweg | [Anleitung für Mensch und Agent](AGENTS.md) |
-| PBS, Kernel und Debian selbst bauen | [Build](BUILD.md) |
-| Funktionsumfang und Grenzen des Kandidaten | [Tests](TESTS.md) |
-| Vor einer öffentlichen Freigabe | [Freigabe](RELEASE.md) |
+| Install with root SSH access and a recovery plan | [Installation](AGENTS.md) |
+| Build PBS, the kernel and Debian | [Build instructions](BUILD.md) |
+| Review test coverage and limitations | [Test report](TESTS.md) |
+| Prepare a binary release | [Release checklist](RELEASE.md) |
 
-## Messwerte auf der DS213j
+<a id="messwerte-auf-der-ds213j"></a>
 
-Die DS213j holte Sicherungen von einem zweiten PBS-Server ab. Die Werte
-stammen aus erfolgreichen PBS-Aufgaben auf echter Hardware mit einem
-Armada-370-Kern und 512 MiB RAM. Sie messen den Pull zwischen zwei
-PBS-Servern. Ein direktes Backup von Proxmox VE kann andere Werte erreichen.
+## Performance on the DS213j
 
-| PBS-Aufgabe | Datenmenge | Laufzeit | Durchsatz |
+These measurements come from successful PBS jobs on physical hardware.
+The pull jobs copied backups from another PBS server. Direct backups
+from Proxmox VE may have different throughput.
+
+| PBS job | Data | Wall time | Throughput |
 |---|---:|---:|---:|
-| Pull ohne gleichzeitige Verifizierung | 229,39 GiB | 11 h 34 min | 5,65 MiB/s |
-| Pull während der Verifizierung | 66,47 GiB | 7 h 31 min | 2,52 MiB/s |
-| Pull während der Verifizierung | 46,45 GiB | 6 h 27 min | 2,05 MiB/s |
-| Verifizierung, gelesene Daten | 2,52 TiB | 79 h 43 min | 9,22 MiB/s |
+| Pull without concurrent verification | 229.39 GiB | 11 h 34 min | 5.65 MiB/s |
+| Pull during verification | 66.47 GiB | 7 h 31 min | 2.52 MiB/s |
+| Pull during verification | 46.45 GiB | 6 h 27 min | 2.05 MiB/s |
+| Verification, bytes read | 2.52 TiB | 79 h 43 min | 9.22 MiB/s |
 
-**Für den Betrieb empfehlen wir getrennte Zeitfenster für Sync und
-Verifizierung.** Die beiden überlappenden Pulls waren langsamer.
-Da die Datenbestände unterschiedlich waren, lässt sich der Anteil der
-Verifizierung an der Verlangsamung aus diesen Läufen allein nicht bestimmen.
+**We recommend scheduling sync and verification at different times.**
+Both pulls that overlapped verification ran more slowly. The workloads
+also differed, so these runs cannot isolate the cost of verification.
 
-Die Pull-Raten stammen aus der jeweiligen PBS-Zusammenfassung. Die
-Laufzeiten zeigen die gesamte Zeit vom Start bis zum Abschluss der Aufgabe.
-PBS berechnet die Pull-Rate mit der intern gemessenen Übertragungszeit.
+The table reports pull rates from the PBS job summaries. PBS uses its
+internal transfer timer for these rates. Wall time covers the entire job.
 
-Die Verifizierung erreichte 28 von 28 Backup-Gruppen und endete mit
-`TASK OK`. Ein gesperrter Snapshot wurde übersprungen. Für die geprüften
-Daten meldete PBS keine Fehler. Für die Leserate haben wir die gelesenen
-MiB aus 862 Protokollzeilen addiert und durch die gesamte Laufzeit geteilt.
-Nach dem Dekodieren entsprachen die Daten rund 3,44 TiB oder 12,57 MiB/s.
+Verification reached all 28 backup groups and finished with `TASK OK`.
+PBS skipped one locked snapshot and reported no errors in the data it
+checked. We calculated read throughput by summing the MiB read across
+862 log entries and dividing by total wall time. The decoded data
+amounted to about 3.44 TiB, or 12.57 MiB/s.
 
-## PBS für mehrere Architekturen
+## PBS build profiles
 
-Der Quellstand bleibt ohne Optionen unverändert. CONFIG_ARM32=1 aktiviert den ARM-Port. CONFIG_DS213J=1 schließt diesen ein und wählt die Board-Optimierungen. Siehe [Build-Profile](https://github.com/NASRevival/proxmox-backup/tree/master/lab/arm-build). Die fertigen RC1-Binärdateien sind weiterhin ausschließlich für die DS213j bestimmt.
+The default build uses unmodified upstream PBS sources.
+`CONFIG_ARM32=1` enables the ARM port. `CONFIG_DS213J=1` also enables
+board-specific optimizations. See the [PBS build profiles](https://github.com/NASRevival/proxmox-backup/tree/master/lab/arm-build).
+The RC1 system image targets the DS213j only.
 
-## Dateien für RC1
+## RC1 build outputs
 
-* `system.tar.zst` enthält Debian, Kernel und PBS. Vor Gebrauch personalisieren.
-* `pbs-armhf.tar.zst` enthält die drei Serverprogramme, termproxy und Webdateien für den Eigenbau. Kein vollständiges Debian-Paket oder Update-Installer.
-* `mtd1-kernel.uImage` ist der erste Loader. Die zugehörige DTB dient seiner Prüfung.
-* `btrfs-armhf.tar` enthält optionale Werkzeuge zur Offline-Installation.
-* `packages.tsv` dokumentiert Debian-Pakete. SHA256SUMS dient der Integritätskontrolle.
+* `system.tar.zst` contains Debian, the kernel and PBS. Personalize it before use.
+* `pbs-armhf.tar.zst` contains three server binaries, termproxy and web assets for custom builds. It is not a Debian package or an update installer.
+* `mtd1-kernel.uImage` is the first-stage loader. Use the accompanying device tree to validate it.
+* `btrfs-armhf.tar` contains optional tools for offline installation.
+* `packages.tsv` lists the Debian packages. Use `SHA256SUMS` to check file integrity.
 
-Die RC-Dateien sind separat vom Quellcode. Das Testlayout verwendet ext4
-und 42 GiB. Ein zweites Laufwerk wird niemals automatisch formatiert.
-Btrfs RAID1 ist eine eigene Entscheidung nach erfolgreicher Inbetriebnahme.
-Die Weboberfläche ist anfangs über einen SSH-Tunnel erreichbar. Es gibt
-weder ein Standardpasswort noch einen allgemein gültigen SSH-Schlüssel.
+Build outputs are separate from the source tree. The 42 GiB test layout
+uses ext4. The installer never formats a second drive automatically.
+You can set up Btrfs RAID1 separately after the system is working.
+Initial web access uses an SSH tunnel. Each installation needs its own
+SSH keys. There is no default password.
 
-Kein offizielles Produkt von Synology oder Proxmox. Für diesen Port gibt
-es keinen automatischen PBS- oder Board-Kernel-Updatekanal. Betreibe ihn
-in einem vertrauenswürdigen Verwaltungsnetz. Halte eine andere, geprüfte
-Kopie vor und teste regelmäßig eine isolierte Wiederherstellung.
+NASRevival is independent of Synology and Proxmox. This port has no
+automatic updates for PBS or the board kernel. Use a trusted management
+network, keep a separate verified backup and regularly test an isolated
+restore.
