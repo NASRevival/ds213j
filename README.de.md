@@ -46,6 +46,20 @@ Daten meldete PBS keine Fehler. Für die Leserate haben wir die gelesenen
 MiB aus 862 Protokollzeilen addiert und durch die gesamte Laufzeit geteilt.
 Nach dem Dekodieren entsprachen die Daten rund 3,44 TiB oder 12,57 MiB/s.
 
+### Verifizierung ohne parallelen Sync
+
+775 Prüfabschnitte lagen vollständig außerhalb der drei Sync-Läufe,
+einschließlich eines fehlgeschlagenen Syncs. PBS las **9,06 MiB/s** und
+verarbeitete **14,09 MiB/s dekodiert** (14,77 MB/s). Wir teilten die
+jeweilige Datenmenge durch die summierte Prüfdauer von 38 h 20 min.
+Alle 87 Abschnitte mit auch nur teilweiser Überschneidung blieben außen
+vor. Die Teilmenge hat eine andere Datenzusammensetzung als der Gesamtlauf.
+
+Ein separater Btrfs-Scrub des RAID1 meldete bis zur Unterbrechung
+57,70 und 58,39 MiB/s je Platte (115,23 MiB/s laut Gesamtstatus).
+Er prüft beide Kopien auf Dateisystemebene. Die Prüfung der PBS-Archive
+und Wiederherstellungstests bleiben erforderlich.
+
 ## PBS für mehrere Architekturen
 
 Der Quellstand bleibt ohne Optionen unverändert. CONFIG_ARM32=1 aktiviert den ARM-Port. CONFIG_DS213J=1 schließt diesen ein und wählt die Board-Optimierungen. Siehe [Build-Profile](https://github.com/NASRevival/proxmox-backup/tree/master/lab/arm-build). Die fertigen RC1-Binärdateien sind weiterhin ausschließlich für die DS213j bestimmt.

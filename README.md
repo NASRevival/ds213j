@@ -50,6 +50,20 @@ checked. We calculated read throughput by summing the MiB read across
 862 log entries and dividing by total wall time. The decoded data
 amounted to about 3.44 TiB, or 12.57 MiB/s.
 
+### Verification without sync
+
+Across 775 verification entries fully outside all three overlapping sync
+jobs (including a failed one), PBS read **9.06 MiB/s** and processed
+**14.09 MiB/s decoded** (14.77 MB/s). We divided each byte total by
+38 h 20 min of summed verification time. We excluded all 87 entries
+touching a sync window, including those spanning a boundary. This subset
+has a different data mix from the full job above.
+
+A separate Btrfs RAID1 scrub reported 57.70 and 58.39 MiB/s per drive
+(115.23 MiB/s combined in the status report) before interruption.
+Scrub checks both replicas at the filesystem level. It does not validate
+PBS archives or replace restore tests.
+
 ## PBS build profiles
 
 The default build uses unmodified upstream PBS sources.
