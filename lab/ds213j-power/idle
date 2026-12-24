@@ -1,0 +1,102 @@
+#!/bin/bash
+set -euo pipefail
+export TZ=Europe/Vienna
+states=/var/lib/proxmox-backup/jobstates
+active=/var/log/proxmox-backup/tasks/active
+marker=/run/ds213j-idle-since
+manager=proxmox-backup-manager
+
+# Only a completed, successful cycle can authorize a shutdown.
+finished_at() {
+    perl -0777 -ne '
+        if (/^\{"finished":\{.*"state":\{"OK":\{"endtime":(\d+)\}\}/) {
+            print $1;
+        } else { exit 1 }
+    ' "$1"
+}
+
+quiet() {
+    local connections
+    [[ $(systemctl show -p ActiveState --value ds213j-scrub.service) == inactive ]] || return 1
+    [[ ! -e /var/lib/ds213j-maintenance/pending ]] || return 1
+    [[ -f $active && ! -s $active && ! -e /run/ds213j-stay-on ]] || return 1
+    connections=$(ss -Htn state established '( sport = :22 or sport = :8007 or dport = :8007 )') || return 1
+    [[ -z $connections ]] || return 1
+    systemctl is-active --quiet proxmox-backup-proxy.service || return 1
+    systemctl is-active --quiet proxmox-backup.service || return 1
+    mountpoint -q /mnt/datastore/synology || return 1
+}
+
+# A failed or interrupted poll resets the grace period.
+previous=0
+if [[ -f $marker ]]; then read -r previous < "$marker" || previous=0; fi
+rm -f -- "$marker"
+[[ -e /run/systemd/timesync/synchronized ]] || exit 0
+# Run even when SSH or the Web UI is connected.
+if [[ $(date +%H%M) =~ ^06(2[5-9]|[3-5][0-9])$ ]] &&
+    systemctl is-active --quiet ds213j-scrub.service; then
+    /usr/local/lib/ds213j/pause-scrub
+    exit 0
+fi
+quiet || exit 0
+sync_end=$(finished_at "$states/syncjob-from-primary.json") || exit 0
+boot=$(awk '$1 == "btime" {print $2}' /proc/stat)
+now=$(date +%s)
+# Never shut down just before the next wake or while waiting for the morning job.
+if (( now < $(date -d 'today 07:00' +%s) )); then
+    (( now < $(date -d 'today 06:25' +%s) )) || exit 0
+    cycle=$(date -d 'yesterday 07:00' +%s)
+else
+    cycle=$(date -d 'today 07:00' +%s)
+fi
+(( sync_end >= cycle && sync_end >= boot && sync_end <= now )) || exit 0
+verify_file="$states/verificationjob-synology-verify.json"
+# Elapsed days since successful completion. Do not retry failed jobs every minute.
+verify_end=$(finished_at "$verify_file") || {
+    grep -q '^{"created"' "$verify_file" || exit 0
+    verify_end=0
+}
+(( verify_end <= now )) || exit 0
+if (( now - verify_end >= 180 * 86400 )); then
+    stamp=/run/ds213j-verify-request
+    if [[ -f $stamp && $(cat "$stamp") == "$sync_end" ]]; then exit 0; fi
+    quiet || exit 0
+    "$manager" verify-job run synology-verify --output-format json
+    echo "$sync_end" > "$stamp"
+    exit 0
+fi
+success=/var/lib/ds213j-maintenance/success
+last=0
+if [[ -f $success ]]; then read -r last < "$success"; fi
+[[ $last =~ ^[0-9]+$ ]] && (( last <= now )) || exit 1
+resume=/var/lib/ds213j-maintenance/resume-after
+due=0
+if [[ -f $resume ]]; then
+    read -r target < "$resume"
+    [[ $target =~ ^[0-9]+$ ]] || exit 1
+    if (( sync_end >= target )); then due=1; fi
+elif (( now - last >= 30 * 86400 )); then
+    due=1
+fi
+if (( due )); then
+    quiet || exit 0
+    systemctl start ds213j-scrub.service
+    exit 0
+fi
+uptime=$(cut -d. -f1 /proc/uptime)
+if (( previous == 0 || previous > uptime )); then previous=$uptime; fi
+if (( uptime - previous < 900 || now - $(stat -c %Y "$active") < 900 )); then
+    echo "$previous" > "$marker"
+    exit 0
+fi
+/usr/local/lib/ds213j/wol
+if [[ -f /etc/systemd/system/ds213j-hourly.timer ]]; then
+    /usr/local/lib/ds213j/rtc halt || { rc=$?; if (( rc == 75 )); then exit 0; fi; exit "$rc"; }
+else
+    /usr/local/lib/ds213j/rtc arm
+fi
+tasks=$("$manager" task list --output-format json)
+[[ $tasks == '[]' ]] || exit 0
+quiet || exit 0
+echo "Pull complete and maintenance current and idle for 15 minutes. Powering off."
+systemctl poweroff

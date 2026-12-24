@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the DS213j wake alarm after every full hour and the morning wake
+
+[Timer]
+OnBootSec=90
+OnCalendar=*-*-* *:00:05 Europe/Vienna
+OnCalendar=*-*-* 06:50:05 Europe/Vienna
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

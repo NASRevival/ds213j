@@ -1,0 +1,24 @@
+#!/bin/bash
+# Only inside the disposable builder, never on a running target.
+set -euo pipefail
+test -e /.dockerenv
+cd /tmp/root
+test -s boot/loader/initrd.img
+grep -q '^operator:x:1000:1000:' etc/passwd
+rm -f etc/ssh/ssh_host_* etc/systemd/network/10-ds213j.link etc/.resolv.conf.systemd-resolved.bak
+rm -f etc/{passwd,group,shadow,gshadow,subuid,subgid}- var/lib/systemd/random-seed
+rm -rf home/operator/.ssh root/.ssh var/lib/apt/lists/* var/cache/apt/archives/* var/log/apt/*
+find var/log -type f -exec truncate -s 0 {} +
+: > etc/machine-id
+/kit/scripts/initrd
+awk -F: '$2 !~ /^[!*]*$/ {exit 1}' etc/shadow
+test ! -e etc/proxmox-backup/authkey.key
+test ! -e etc/proxmox-backup/remote.cfg
+install -m 755 /kit/lab/ds213j-debian/setup-store.sh usr/local/sbin/ds213j-setup-store
+sed -i 's/ rootwait ro$/ rootwait rw/' boot/loader/cmdline
+grep -q ' rootwait rw$' boot/loader/cmdline
+sed -i 's@ / ext4 defaults @ / ext4 rw,defaults @;s@ /boot/loader ext4 defaults @ /boot/loader ext4 rw,defaults @' etc/fstab
+# Preserve the package inventory before compression.
+dpkg-query --admindir="$PWD/var/lib/dpkg" -W > /out/packages.tsv
+tar --numeric-owner --xattrs --acls -cpf /out/system.tar .
+tar -cf /out/pbs-armhf.tar usr/bin/{termproxy,proxmox-backup-manager} usr/lib/arm-linux-gnueabihf/proxmox-backup/{proxmox-backup-api,proxmox-backup-proxy} usr/share/javascript/{proxmox-backup,proxmox-widget-toolkit,extjs,qrcodejs} usr/share/pve-xtermjs

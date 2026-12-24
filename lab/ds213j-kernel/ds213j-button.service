@@ -1,0 +1,15 @@
+[Unit]
+Description=DS213j power key and AC recovery
+ConditionPathExists=/sys/bus/platform/devices/f1012100.poweroff/driver
+After=ds213j-panel.service
+Requires=ds213j-panel.service
+Conflicts=serial-getty@ttyS1.service
+[Service]
+Type=exec
+ExecStartPre=/usr/local/lib/ds213j/panel recovery
+ExecStart=/usr/local/lib/ds213j/button
+ExecStopPost=/usr/local/lib/ds213j/panel recovery
+Restart=on-failure
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

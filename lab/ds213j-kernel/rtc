@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+export TZ=Europe/Vienna
+rtc=/sys/class/rtc/rtc0
+next_alarm() {
+    local now=$1 target morning
+    target=$(( (now / 3600 + 1) * 3600 ))
+    morning=$(date -d "$(date -d "@$now" +%F) 06:50" +%s)
+    if (( now < morning && morning < target )); then target=$morning; fi
+    echo "$target"
+}
+[[ $(cat "$rtc/name") == *s35390a* ]]
+exec 9>/run/ds213j-rtc.lock
+flock -w 10 9
+[[ $(timedatectl show -p NTPSynchronized --value) == yes ]]
+mode=${1:-sync}
+if [[ $mode != refresh ]]; then
+    busybox hwclock -w -u -f /dev/rtc0
+fi
+now=$(date +%s)
+delta=$(( now - $(cat "$rtc/since_epoch") ))
+if (( delta < -2 || delta > 2 )); then
+    [[ $mode == refresh ]] || exit 1
+    busybox hwclock -w -u -f /dev/rtc0
+    delta=$(( $(date +%s) - $(cat "$rtc/since_epoch") ))
+    (( delta >= -2 && delta <= 2 ))
+fi
+if [[ $mode == arm || $mode == refresh || $mode == halt ]]; then
+    if [[ -w $rtc/device/power/wakeup && $(cat "$rtc/device/power/wakeup") == disabled ]]; then
+        echo enabled > "$rtc/device/power/wakeup"
+    fi
+    target=$(next_alarm "$now")
+    current=$(cat "$rtc/wakealarm")
+    # Keep an earlier diagnostic alarm. Never intentionally defer a wake.
+    if [[ $current =~ ^[0-9]+$ ]] && (( current > now && current <= target )); then
+        target=$current
+    else
+        echo 0 > "$rtc/wakealarm"
+        echo "$target" > "$rtc/wakealarm"
+    fi
+    [[ $(cat "$rtc/wakealarm") == "$target" ]]
+    date -d "@$target" '+Next alarm %F %T %Z'
+    # Leave enough time for a clean shutdown before the alarm fires.
+    if [[ $mode == halt ]] && (( target - now < 120 )); then exit 75; fi
+fi

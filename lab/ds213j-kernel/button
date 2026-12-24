@@ -1,0 +1,25 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+$|=1;
+sub power_key { return $_[0] eq '0'; }
+sub run {
+    open my $tty, '<', '/dev/ttyS1' or die $!;
+    print "Listening for MSP430 power button\n";
+    while (sysread($tty,my $byte,1)) {
+        next unless power_key($byte);
+        print "Power key received. Waiting for PBS and scrub to finish\n";
+        while (1) {
+            my $tasks='/var/log/proxmox-backup/tasks/active';
+            my $s=`systemctl show ds213j-scrub.service -p ActiveState --value`;
+            last if $?==0 && $s =~ /^(inactive|failed)$/ && -f $tasks && !-s $tasks;
+            sleep 10;
+        }
+        system('/usr/local/lib/ds213j/rtc','arm')==0 or warn "RTC arm failed\n";
+        system('systemctl','--no-block','poweroff')==0 or die "Shutdown failed";
+        return;
+    }
+    die "Controller disconnected: $!";
+}
+run() unless caller;
+1;

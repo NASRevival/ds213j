@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+out=$(realpath "${1:?personalized directory}")
+test -s "$out/operator.pub"
+mkdir -m 700 "$out/rescue"
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/lab/ds213j-boot:/recipe:ro" -v "$out/operator.pub:/key.pub:ro" \
+  -v "$out/rescue:/build" pbs-ds213j-recovery:local bash -ec '
+    /recipe/identity.sh /build/host
+    /recipe/probe-disk.sh /build/recovery.img /key.pub /build/host --recovery
+    dd if=/build/recovery.img of=/build/boot.ext4 bs=1M skip=1 status=none
+    debugfs -R "dump /initrd.img /build/initrd.img" /build/boot.ext4
+    test -s /build/initrd.img'

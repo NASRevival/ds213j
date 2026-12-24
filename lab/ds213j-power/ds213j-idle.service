@@ -1,0 +1,7 @@
+[Unit]
+Description=Verify the DS213j pull and shut down after 15 idle minutes
+After=ds213j-store.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ds213j/idle
+TimeoutStartSec=90

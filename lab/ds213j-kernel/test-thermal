@@ -1,0 +1,23 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+require './thermal';
+sub check {
+    my ($speed,$stop,@inputs)=@_;
+    my @out=decision(@inputs);
+    die "Wrong decision @out" unless $speed==$out[0] && $stop eq $out[1];
+}
+check(1000,'',0,42000,[29000,30000],15,0);
+check(1350,'',0,55000,[30000,31000],16,0);
+check(1350,'',1350,53000,[30000,31000],10,0);
+check(1150,'',1350,51999,[30000,31000],10,0);
+check(1750,'',0,50000,[47000,30000],25,0);
+check(1900,'',0,50000,[53000,30000],30,0);
+check(1900,'',0,undef,[30000,31000],12,0);
+check(1900,'',0,49000,[30000],12,0);
+check(1900,'',0,49000,[30000,undef],12,0);
+check(1900,'',0,49000,[30000,31000],0,1);
+check(1900,'fan feedback absent',1900,49000,[30000,31000],0,3);
+check(1900,'overheat',0,95000,[],12,0);
+check(1900,'overheat',0,undef,[61000,29000],0,0);
+print "Thermal tests passed\n";

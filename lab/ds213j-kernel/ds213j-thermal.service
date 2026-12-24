@@ -1,0 +1,16 @@
+[Unit]
+Description=DS213j fan feedback and thermal shutdown
+ConditionPathExists=/sys/bus/platform/devices/f1012100.poweroff/driver
+After=systemd-modules-load.service
+StartLimitIntervalSec=0
+[Service]
+Type=notify
+ExecStart=/usr/local/lib/ds213j/thermal
+ExecStopPost=/usr/local/lib/ds213j/thermal full
+WatchdogSec=90
+TimeoutStartSec=45
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target

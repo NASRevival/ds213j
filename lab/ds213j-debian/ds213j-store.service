@@ -1,0 +1,15 @@
+[Unit]
+Description=Initialize the DS213j backup datastore and verification schedule
+Requires=proxmox-backup.service proxmox-backup-proxy.service
+After=proxmox-backup.service proxmox-backup-proxy.service
+RequiresMountsFor=/mnt/datastore/synology
+ConditionPathIsMountPoint=/mnt/datastore/synology
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ds213j-setup-store
+TimeoutStartSec=0
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

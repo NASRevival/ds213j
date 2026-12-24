@@ -1,0 +1,57 @@
+#!/bin/bash
+# Run inside the builder with the private base tar and unpacked initramfs mounted read-only.
+set -euo pipefail
+umask 022
+version=$(cat /out/kernel/include/config/kernel.release)
+[[ $version == 6.12.121-ds213j2 ]]
+boot=/out/kernel/arch/arm/boot
+dtb=$boot/dts/marvell/armada-370-synology-ds213j.dtb
+[[ $(fdtget "$dtb" /soc/internal-regs/pin-ctrl@18000/sata1-pwr-pin marvell,function) == gpo ]]
+for driver in qnap-poweroff rtc-s35390a i2c-mv64xxx drivetemp; do
+    grep -Fq "/$driver.ko" /out/kernel/modules.builtin
+done
+mkdir -p /out/boot /tmp/root /tmp/init
+tar -xpf /base.tar --numeric-owner --xattrs --acls -C /tmp/root
+cp -a /init-base/. /tmp/init/
+chown -R 0:0 /tmp/init
+# Drop only the old modules inside this disposable copy of the initramfs.
+rm -rf /tmp/init/usr/lib/modules
+modules=/out/stage/lib/modules/$version
+for path in /tmp/root/usr/lib/modules /tmp/init/usr/lib/modules; do
+    mkdir -p "$path"
+    cp -a "$modules" "$path/"
+    rm -f "$path/$version/build"
+    chown -R 0:0 "$path/$version"
+done
+for module in mvmdio marvell mvneta nf_tables dm_mod ext4; do
+    modprobe -d /tmp/root -S "$version" --show-depends "$module" >/dev/null
+done
+printf '%s\n' mvmdio marvell mvneta > /tmp/init/conf/modules
+cp /tmp/init/conf/modules /tmp/root/etc/initramfs-tools/modules
+(cd /tmp/init && find . -print0 | cpio --null -o -H newc --quiet | gzip -1 > /out/boot/initrd.img)
+install -m 644 "$boot/zImage" "$dtb" /out/boot/
+mv /out/boot/armada-370-synology-ds213j.dtb /out/boot/board.dtb
+cd /tmp/root
+cp /out/boot/{initrd.img,board.dtb,zImage} boot/loader/
+cp /out/boot/zImage "boot/vmlinuz-$version"
+cp /out/boot/initrd.img "boot/initrd.img-$version"
+cp /out/kernel/.config "boot/config-$version"
+install -m 600 /out/kernel/System.map "boot/System.map-$version"
+install -Dm644 "$dtb" "usr/lib/linux-image-$version/marvell/armada-370-synology-ds213j.dtb"
+install -d usr/local/lib/ds213j
+install -m 755 /recipe/{panel,rtc,thermal,button} /power/{wol,idle,scrub,pause-scrub} usr/local/lib/ds213j/
+units=etc/systemd/system
+install -m 644 /recipe/ds213j-{panel.service,thermal.service,button.service,hourly.service,hourly.timer} /power/ds213j-{idle.service,idle.timer,clock.service,scrub.service} "$units/"
+sed -i '/^ExecStart=.*modprobe i2c-dev/d; /^\[Unit\]/a ConditionPathExists=/sys/bus/platform/devices/f1012100.poweroff/driver' "$units/ds213j-clock.service"
+install -Dm644 /recipe/ds213j-watchdog.conf etc/systemd/system.conf.d/60-ds213j-watchdog.conf
+install -Dm644 /recipe/ds213j-panic.conf etc/sysctl.d/60-ds213j-panic.conf
+for unit in ds213j-clock.service ds213j-panel.service ds213j-thermal.service ds213j-button.service; do
+    ln -sf "../$unit" "$units/multi-user.target.wants/$unit"
+done
+mkdir -p "$units/timers.target.wants"
+ln -sf ../ds213j-hourly.timer "$units/timers.target.wants/ds213j-hourly.timer"
+# The idle timer is opt-in after the remote and sync job have been provisioned.
+test ! -e usr/lib/systemd/system-shutdown/ds213j
+umask 077
+tar --numeric-owner --xattrs --acls -cpf /out/root.tar .
+zstd -q -f -T4 -5 /out/root.tar -o /out/debian-pbs-ds213j2.tar.zst

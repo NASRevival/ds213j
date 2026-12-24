@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+test "$(head -1 build/pbs/lab/profile)" = ds213j || { echo "Configure the DS213j profile first." >&2; exit 2; }
+dest=$PWD/build/input
+mkdir "$dest"
+cp build/pbs/target/arm-lab/arm-unknown-linux-gnueabihf/release/proxmox-backup-{api,proxy,manager} "$dest/"
+cp build/pbs/target/arm-lab/termproxy "$dest/"
+cp build/pbs/etc/{proxmox-backup.service.in,proxmox-backup-proxy.service.in,'run-proxmox\x2dbackup.mount'} "$dest/"
+cp lab/ds213j-debian/{configure-root.sh,finish-root.sh,setup-store.sh,ds213j-store.service} "$dest/"
+cp "${1:?public key}" "$dest/operator.pub"
+../backup-builder/web-assets > "$dest/pbs-web-assets.tar"

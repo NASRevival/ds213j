@@ -1,0 +1,11 @@
+[Unit]
+Description=Synchronize DS213j RTC and prepare wake sources
+After=network-online.target systemd-time-wait-sync.service
+Wants=network-online.target systemd-time-wait-sync.service
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe i2c-dev
+ExecStart=/usr/local/lib/ds213j/wol
+ExecStart=/usr/local/lib/ds213j/rtc arm
+[Install]
+WantedBy=multi-user.target

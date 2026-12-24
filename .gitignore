@@ -1,0 +1,10 @@
+/build/
+/dist/
+/private/
+*.img
+*.key
+*.tar*
+*.deb
+*.pem
+*.known_hosts
+__pycache__/

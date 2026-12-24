@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+test -e /.dockerenv
+mkdir /tmp/root
+cd /tmp/root
+tar --numeric-owner --xattrs --acls -xpf /out/base.tar
+test ! -e home/operator/.ssh
+install -d -o 1000 -g 1000 -m 700 home/operator/.ssh
+install -o 1000 -g 1000 -m 600 /out/operator.pub home/operator/.ssh/authorized_keys
+install -m 600 /out/host etc/ssh/ssh_host_ed25519_key
+install -m 644 /out/host.pub etc/ssh/ssh_host_ed25519_key.pub
+if [[ $3 == 1 ]]; then
+    install -Dm600 /out/operator.pub root/.ssh/authorized_keys
+    chmod 700 root/.ssh
+    sed -i 's/^PermitRootLogin no$/PermitRootLogin prohibit-password/;s/^AllowUsers operator$/AllowUsers operator root/' etc/ssh/sshd_config.d/10-ds213j.conf
+fi
+printf '[Match]\nDriver=mvneta\n[Link]\nMACAddress=%s\n' "$1" > etc/systemd/network/10-ds213j.link
+/kit/scripts/initrd
+mkdir /out/boot
+cp boot/loader/* /out/boot/
+tar --numeric-owner --acls --xattrs -cpf /out/root.tar .
+/kit/lab/ds213j-debian/make-test-disk.sh /out/root.tar /out/disk.img
+chown -R "$2" /out/boot /out/{root.tar,disk.img}

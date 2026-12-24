@@ -1,0 +1,70 @@
+#!/bin/bash
+# Exercise the real decision block with isolated state and no system calls to PBS/systemd.
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+sed -n '/^finished_at()/,/^}/p; /^verify_file=/,/^uptime=/{ /^uptime=/!p; }' idle |
+    sed 's@/var/lib/ds213j-maintenance@$tmp@g; s@/run/ds213j-verify-request@$tmp/request@g' > "$tmp/test"
+states=$tmp
+now=1798000000
+sync_end=$now
+manager=fake_manager
+fake_manager() { echo verify; }
+systemctl() { [[ $* == 'start ds213j-scrub.service' ]]; echo scrub; }
+quiet() { return 0; }
+check() {
+    local expected=$1 actual
+    actual=$(source "$tmp/test"; echo grace)
+    [[ $actual == "$expected" ]] || { echo "expected $expected got $actual"; exit 1; }
+}
+state=$tmp/verificationjob-synology-verify.json
+for state_json in '{"started":{}}' '{"finished":{"state":{"Error":{}}}}'; do
+    echo "$state_json" > "$state"
+    check ''
+done
+verified() { printf '{"finished":{"state":{"OK":{"endtime":%d}}}}' "$((now-$1*86400))" > "$state"; }
+verified 179
+check scrub
+echo $((now-29*86400)) > "$tmp/success"
+check grace
+echo $((now-30*86400)) > "$tmp/success"
+check scrub
+echo $((now+3600)) > "$tmp/resume-after"
+check grace
+echo $((now-1)) > "$tmp/resume-after"
+check scrub
+rm "$tmp/resume-after"
+verified 180
+check verify
+check ''
+# Test the foreground worker, including a simulated I/O failure.
+sed 's@cd /var/lib/ds213j-maintenance@cd "$tmp"@; s@/var/log/proxmox-backup/tasks/active@$tmp/active@; s/sleep 600/sleep 0.01/' scrub > "$tmp/worker"
+findmnt() { if [[ $* == *LABEL ]]; then echo DS213J-PBS; else echo btrfs; fi; }
+btrfs() { if [[ $2 == start || $2 == resume ]]; then echo "$2" > "$tmp/action"; sleep 0.1; return "$result"; fi; echo sample; }
+export tmp result
+export -f findmnt btrfs
+result=3
+if bash "$tmp/worker"; then exit 1; fi
+[[ -e $tmp/pending ]]
+result=0
+bash "$tmp/worker"
+[[ ! -e $tmp/pending && -s $tmp/success ]]
+echo 1 > "$tmp/resume-after"
+bash "$tmp/worker"
+[[ $(cat "$tmp/action") == resume && ! -e $tmp/resume-after && ! -e $tmp/pending ]]
+# The installed btrfs-progs reports intentional cancellation as "aborted".
+sed 's@cd /var/lib/ds213j-maintenance@cd "$tmp"@' pause-scrub > "$tmp/pause"
+systemctl() { if [[ $1 == show ]]; then echo failed; fi; return 0; }
+btrfs() {
+    if [[ $2 == status ]]; then
+        printf 'Status:           aborted\nError summary:    %s\n' "$summary" "$summary"
+    fi
+}
+export -f systemctl btrfs
+touch "$tmp/pending"
+if summary=errors bash "$tmp/pause"; then exit 1; fi
+[[ -e $tmp/pending ]]
+summary='no errors found' bash "$tmp/pause"
+[[ -s $tmp/resume-after && ! -e $tmp/pending ]]
+echo 'Maintenance tests passed'

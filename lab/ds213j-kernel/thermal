@@ -1,0 +1,112 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Socket;
+$| = 1;
+
+# DSM DUAL_MODE_HIGH thresholds, plus early CPU ramp before the cutoff.
+# These are gpio-fan control labels, not tachometer RPM measurements.
+my @curve = ([1000,0,0],[1150,33,50],[1350,41,55],[1650,45,65],
+             [1750,47,70],[1900,53,75]);
+
+sub decision {
+    my ($previous,$cpu,$drives,$edges,$misses) = @_;
+    my ($disk,$fault) = (-100000, !defined($cpu) || @$drives < 2);
+    for my $value (@$drives) {
+        if (!defined $value) { $fault=1; next; }
+        $disk=$value if $value>$disk;
+    }
+    my $stop = ($disk>=61000 || (defined($cpu) && $cpu>=95000)) ? 'overheat' :
+               $misses>=3 ? 'fan feedback absent' : '';
+    return (1900,$stop) if $stop || $fault || $edges<2;
+    my $speed=1000;
+    for my $step (@curve) {
+        my ($rpm,$hdd,$soc)=@$step;
+        my $margin=$previous >= $rpm ? 3000 : 0;
+        $speed=$rpm if $cpu >= 1000*$soc-$margin || $disk >= 1000*$hdd-$margin;
+    }
+    return ($speed,'');
+}
+
+sub value {
+    open my $f,'<',$_[0] or return undef;
+    my $v=<$f>;
+    return undef unless defined $v;
+    chomp $v;
+    return $v;
+}
+
+sub temperature {
+    my $v=value("$_[0]/temp1_input");
+    return undef unless defined($v) && $v =~ /^-?\d+$/ && $v>=-20000;
+    return 0+$v;
+}
+
+sub feedback {
+    open my $f,'<',"$_[0]/fan1_alarm" or return 0;
+    my ($last,$edges)=('',0);
+    for (1..160) {
+        seek($f,0,0) or return 0;
+        my $bit=<$f>;
+        return 0 unless defined($bit) && $bit =~ /^[01]$/;
+        $edges++ if $last ne '' && $last ne $bit;
+        $last=$bit;
+        select undef,undef,undef,0.002;
+    }
+    return $edges;
+}
+
+sub set_speed {
+    my ($fan,$rpm)=@_;
+    die "Fan missing\n" unless $fan;
+    return if (value("$fan/fan1_target")//'') eq "$rpm";
+    open my $f,'>',"$fan/fan1_target" or die "Fan output: $!";
+    print $f "$rpm\n" or die "Fan write: $!";
+    close $f or die "Fan close: $!";
+    die "Fan readback failed" unless (value("$fan/fan1_target")//'') eq "$rpm";
+}
+
+sub notify {
+    my $path=$ENV{NOTIFY_SOCKET} // return;
+    $path =~ s/^@/\0/;
+    socket(my $s,AF_UNIX,SOCK_DGRAM,0) or die $!;
+    send($s,"READY=1\nWATCHDOG=1\nSTATUS=$_[0]",0,pack_sockaddr_un($path)) or die $!;
+}
+
+sub run {
+    my $mode=shift//'run';
+    my ($prev,$misses,$last)=(0,0,'');
+    while (1) {
+        my ($fan,$cpu,@drives);
+        for my $d (glob('/sys/class/hwmon/hwmon*')) {
+            my $name=value("$d/name")//'';
+            $fan=$d if $name eq 'gpio_fan';
+            $cpu=temperature($d) if $name eq 'f1018300.thermal';
+            push @drives,temperature($d) if $name eq 'drivetemp';
+        }
+        if ($mode eq 'full') { set_speed($fan,1900); return; }
+        my $edges=$fan ? feedback($fan) : 0;
+        $misses=$edges<2 ? $misses+1 : 0;
+        my ($speed,$stop)=decision($prev,$cpu,\@drives,$edges,$misses);
+        my $temps=join('/',map { defined($_) ? $_ : 'missing' } ($cpu,@drives));
+        my $fault=(!defined($cpu) || @drives<2 || grep {!defined} @drives) ? 'sensor fault' :
+            $misses ? 'fan feedback missing' : 'ok';
+        my $status="CPU/disks(mC)=$temps target=$speed edges=$edges $fault $stop";
+        if ($mode eq 'check') { print "$status\n"; return; }
+        if ($stop) {
+            warn "Emergency shutdown: $status\n";
+            eval {set_speed($fan,1900)};
+            system('/usr/bin/systemctl','--no-block','poweroff')==0 or die 'Poweroff failed';
+            sleep 30;
+            next;
+        }
+        set_speed($fan,$speed);
+        print "$status\n" if "$speed:$fault" ne $last;
+        $last="$speed:$fault";
+        $prev=$speed;
+        notify($status);
+        sleep 20;
+    }
+}
+run(@ARGV) unless caller;
+1;

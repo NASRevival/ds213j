@@ -1,0 +1,13 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Socket;
+socket(my $sock,AF_INET,SOCK_DGRAM,0) or die $!;
+# Linux ethtool SWOL/GWOL, WAKE_MAGIC only.
+for my $cmd (6,5) {
+    my $wol = pack('L3a6xx',$cmd,0,$cmd == 6 ? 32 : 0,'');
+    my $ifr = pack('a16P','eth0',$wol) . "\0" x 20;
+    ioctl($sock,0x8946,$ifr) or die "eth0 WoL: $!";
+    my (undef,$supported,$enabled) = unpack('L3',$wol);
+    die "magic packet wake not armed" if $cmd == 5 && !($enabled & 32);
+}

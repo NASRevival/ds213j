@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C TZ=Europe/Vienna
+cd /var/lib/ds213j-maintenance
+unit=ds213j-scrub.service
+disk=/mnt/datastore/synology
+[[ -e pending && ! -e resume-after ]]
+systemctl is-active --quiet "$unit"
+target=$(date -d 'today 07:00' +%s)
+if (( $(date +%s) >= target )); then target=$(date -d 'tomorrow 07:00' +%s); fi
+btrfs scrub cancel "$disk"
+for i in {1..45}; do
+    state=$(systemctl show -p ActiveState --value "$unit")
+    case $state in failed|inactive) break;; esac
+    sleep 1
+done
+[[ $state == failed || $state == inactive ]]
+[[ -e pending ]]
+report=$(btrfs scrub status -d "$disk")
+echo "$report"
+# Only acknowledge an intentional, error-free pause on both mirrors.
+[[ $(grep -Ec '^Status: +(aborted|cancel[l]?ed|finished)$' <<<"$report") == 2 ]]
+[[ $(grep -Ec '^Status: +(aborted|cancel[l]?ed)$' <<<"$report") -ge 1 ]]
+[[ $(grep -c 'Error summary: *no errors found' <<<"$report") == 2 ]]
+echo "$target" > pending
+if [[ $state == failed ]]; then systemctl reset-failed "$unit"; fi
+mv pending resume-after

@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+# Replace only the board inputs, serial line and PHY in a disposable copy.
+sed -e 's@/proc/device-tree/compatible@compatible@g' \
+    -e 's@/proc/tty/driver/serial@serial@g' \
+    -e 's@/dev/ttyS1@uart@g' \
+    -e 's@^stty .*@:@' \
+    -e 's@/usr/local/lib/ds213j/wol@./wol@g' "$OLDPWD/panel" > panel
+echo 'synology,ds213j' > compatible
+echo '1: uart:16550A mmio:0xF1012100' > serial
+printf '#!/bin/sh\nexit "${WOL_RC:-0}"\n' > wol
+chmod +x wol
+check() {
+    : > uart
+    sh panel "$1"
+    printf %s "$2" | cmp - uart
+}
+check ready 4
+check recovery q
+check stopping l5
+WOL_RC=1 check stopping 5
+echo other > compatible
+: > uart
+if sh panel stopping || [[ -s uart ]]; then exit 1; fi
+echo 'UART sequence and board guard passed'

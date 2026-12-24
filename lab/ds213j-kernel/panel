@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+grep -aq 'synology,ds213j' /proc/device-tree/compatible
+grep -q '^1: .*mmio:0xF1012100' /proc/tty/driver/serial
+exec 3<>/dev/ttyS1
+stty 9600 raw -echo cs8 -cstopb -parenb -crtscts clocal <&3
+case "$1" in
+    ready) printf 4 >&3 ;;
+    recovery) printf q >&3 ;;
+    stopping)
+        # DSM arms standby power on the MSP430 with lowercase L (0x6c).
+        # Only send it after the PHY accepts and reports Magic Packet wake.
+        if /usr/local/lib/ds213j/wol; then
+            printf '%s' l >&3
+            sleep 1
+        else
+            echo "DS213j WoL unavailable. Keeping the RTC fallback." >&2
+        fi
+        printf 5 >&3
+        ;;
+    *) exit 2 ;;
+esac

@@ -1,0 +1,14 @@
+#!/bin/busybox sh
+case "$1" in
+    bound|renew)
+        /bin/busybox ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up || exit 1
+        if [ -f /etc/ds213j-recovery ]; then
+            for gateway in $router; do
+                /bin/busybox ip route replace default via "$gateway" dev "$interface" && break
+            done
+            : > /etc/resolv.conf
+            for server in $dns; do echo "nameserver $server" >> /etc/resolv.conf; done
+        fi
+        echo "DS213J_DISK_NETWORK_OK $interface $ip" >/dev/console
+        ;;
+esac

@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+export ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+mkdir -p /out/linux /out/kernel
+if [[ ! -f /out/linux/Makefile ]]; then
+    tar -xf /usr/src/linux-source-6.12.tar.xz --strip-components=1 -C /out/linux
+fi
+cd /out/linux
+if ! grep -q '^static u8 s35390a_alarm_mode' drivers/rtc/rtc-s35390a.c; then
+    patch --fuzz=0 --forward -p1 < /recipe/board.patch
+fi
+patch --dry-run --fuzz=0 --reverse -s -p1 < /recipe/board.patch
+build=(make -s O=/out/kernel)
+config=/out/kernel/.config
+cp /base.config "$config"
+"${build[@]}" olddefconfig
+# Keep the deployed board modules, recovery peripherals and QEMU virt devices.
+awk '{for(i=1;i<=NF;i++) print $i, 1, 0}' /recipe/modules > /out/lsmod
+printf '\n%.0s' {1..100} > /out/defaults
+"${build[@]}" LSMOD=/out/lsmod localmodconfig < /out/defaults
+scripts/config --file "$config" --set-str LOCALVERSION '-ds213j2' -d LOCALVERSION_AUTO \
+    -e I2C_MV64XXX -e RTC_DRV_S35390A -e POWER_RESET_QNAP -e SENSORS_GPIO_FAN \
+    -e SENSORS_DRIVETEMP -e RTC_INTF_SYSFS -e RTC_INTF_DEV -e RTC_HCTOSYS \
+    -e DEBUG_INFO_NONE -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -d DEBUG_INFO \
+    -e RTC_DRV_PL031 -e VIRTIO -e VIRTIO_MMIO -e VIRTIO_BLK -e VIRTIO_NET \
+    -e SCSI -e ATA -e SATA_MV -e BLK_DEV_SD -e EXT4_FS -e BTRFS_FS -e BTRFS_FS_POSIX_ACL -e CRYPTO_CRC32C \
+    -d MD_AUTODETECT -e BLK_DEV_DM -e MD -e MD_RAID1 -e DM_RAID -e SATA_AHCI
+"${build[@]}" olddefconfig
+for key in BTRFS_FS BTRFS_FS_POSIX_ACL REGULATOR_FIXED_VOLTAGE PINCTRL_ARMADA_370 GPIO_MVEBU POWER_RESET_QNAP I2C_MV64XXX RTC_DRV_S35390A RTC_HCTOSYS SENSORS_GPIO_FAN SENSORS_DRIVETEMP SATA_MV EXT4_FS BLK_DEV_SD BLK_DEV_DM VIRTIO_BLK VIRTIO_NET MACH_ARMADA_370; do
+    grep -qx "CONFIG_$key=y" "$config" || { echo "Missing $key"; exit 1; }
+done
+for key in MVNETA MVMDIO MARVELL_PHY NF_TABLES; do
+    grep -Eq "^CONFIG_$key=[ym]$" "$config" || { echo "Missing $key"; exit 1; }
+done
+"${build[@]}" -j"${JOBS:-18}" zImage modules marvell/armada-370-synology-ds213j.dtb
+"${build[@]}" INSTALL_MOD_PATH=/out/stage INSTALL_MOD_STRIP=1 modules_install

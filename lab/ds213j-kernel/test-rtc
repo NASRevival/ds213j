@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export TZ=Europe/Vienna
+source <(sed -n '/^next_alarm()/,/^}/p' rtc)
+check() {
+    local now target
+    now=$(date -d "$1" +%s)
+    target=$(next_alarm "$now")
+    [[ $(date -d "@$target" '+%F %T %Z') == "$2" ]]
+}
+check '2026-12-23 23:59' '2026-12-24 00:00:00 CET'
+check '2026-12-24 06:00' '2026-12-24 06:50:00 CET'
+check '2026-12-24 06:50' '2026-12-24 07:00:00 CET'
+check '2026-12-24 07:01' '2026-12-24 08:00:00 CET'
+check '2027-03-28 01:59 CET' '2027-03-28 03:00:00 CEST'
+check '2027-10-31 02:15 CEST' '2027-10-31 02:00:00 CET'
+echo "RTC schedule tests passed"

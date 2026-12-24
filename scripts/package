@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+base=$(realpath "${1:?clean never-booted ds213j2 root.tar}")
+out=$(realpath -m "${2:?new output directory}")
+mkdir -m 700 "$out"
+docker run --rm --network none -v "$base:/base:ro" -v "$out:/out" -v "$PWD:/kit:ro" pbs-ds213j-boot:local bash -ec '
+ mkdir /tmp/root
+ tar --numeric-owner --xattrs --acls -xpf /base -C /tmp/root
+ /kit/scripts/seal
+ chown "$1" /out/{system.tar,pbs-armhf.tar,packages.tsv}' _ "$(id -u):$(id -g)"
+for i in system pbs-armhf; do zstd -T4 -5 --rm "$out/$i.tar"; done

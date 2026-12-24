@@ -1,0 +1,34 @@
+--- a/arch/arm/boot/dts/marvell/armada-370-synology-ds213j.dts
++++ b/arch/arm/boot/dts/marvell/armada-370-synology-ds213j.dts
+@@ -193 +193 @@
+-		marvell,function = "gpio";
++		marvell,function = "gpo";
+--- a/drivers/rtc/rtc-s35390a.c
++++ b/drivers/rtc/rtc-s35390a.c
+@@ -9,0 +10 @@
++#include <linux/of.h>
+@@ -19,0 +21 @@
++#define S35390A_CMD_INT1_REG1	4
+@@ -276,0 +279,8 @@
++/* Mirror the DS213j wake alarm on both outputs, as in the board setup. */
++static u8 s35390a_alarm_mode(void)
++{
++	if (of_machine_is_compatible("synology,ds213j"))
++		return BIT(5) | S35390A_INT2_MODE_ALARM;
++	return S35390A_INT2_MODE_ALARM;
++}
++
+@@ -284 +294 @@
+-		sts = S35390A_INT2_MODE_ALARM;
++		sts = s35390a_alarm_mode();
+@@ -318 +328 @@
+-		status2 = S35390A_INT2_MODE_ALARM;
++		status2 = s35390a_alarm_mode();
+@@ -340,0 +351,7 @@
++
++	if (of_machine_is_compatible("synology,ds213j")) {
++		err = s35390a_set_reg(s35390a, S35390A_CMD_INT1_REG1, buf,
++				      sizeof(buf));
++		if (err < 0)
++			return err;
++	}

@@ -1,0 +1,46 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec </dev/console >/dev/console 2>&1
+
+stop() {
+    echo "DS213J boot stopped: $*"
+    while :; do sleep 3600; done
+}
+
+echo 'DS213J flash loader: waiting for DS213J-BOOT'
+bootdev=
+last=
+for attempt in $(seq 1 32); do
+    bootdev=
+    for part in /sys/class/block/sd*/partition; do
+        [ -f "$part" ] || continue
+        dev=${part%/partition}
+        dev=/dev/${dev##*/}
+        /bin/boot-label "$dev" || continue
+        [ -z "$bootdev" ] || stop 'multiple matching boot partitions'
+        bootdev=$dev
+    done
+    # Rescan after disk spin-up before committing to a single candidate.
+    [ -n "$bootdev" ] && [ "$last" = "$bootdev" ] && break
+    last=$bootdev
+    sleep 2
+done
+[ -n "$bootdev" ] || stop 'no matching boot partition'
+mount -t ext4 -o ro,noload "$bootdev" /boot || stop 'mount failed'
+cd /boot || stop 'boot directory unavailable'
+for f in zImage initrd.img board.dtb cmdline; do
+    [ -s "$f" ] || stop "missing $f"
+done
+cmdline=$(cat cmdline) || stop 'cmdline read failed'
+echo "DS213J flash loader: loading kernel from $bootdev"
+# Leave 64 MiB for ARM decompression and relocation before the initrd and DTB.
+kexec -c -l ./zImage --image-size=0x04000000 --type=zImage --dtb=./board.dtb --initrd=./initrd.img \
+    --append="$cmdline" || stop 'kernel load failed'
+cd /
+umount /boot || stop 'unmount failed'
+echo 'DS213J flash loader: starting disk kernel'
+exec kexec -x -e

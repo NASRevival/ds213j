@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for file in scripts/* lab/*/*; do
+    [[ -f $file ]] || continue
+    if head -1 "$file" | grep -q '^#!/bin/bash'; then bash -n "$file"; fi
+done
+python3 scripts/test-audit.py
+(cd lab/ds213j-kernel && ./test-panel && ./test-button && ./test-thermal && ./test-rtc)
+lab/ds213j-power/test-maintenance
+if [[ -n ${1:-} ]]; then
+    release=$(realpath "$1")
+    (cd "$release" && sha256sum -c SHA256SUMS)
+    for name in system pbs-armhf; do
+        zstd -dc "$release/$name.tar.zst" | python3 scripts/audit.py
+    done
+fi

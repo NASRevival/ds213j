@@ -1,0 +1,19 @@
+#!/bin/bash
+# Host wrapper. The output directory must be new and private.
+set -euo pipefail
+umask 077
+kit=$(cd "$(dirname "$0")/.." && pwd)
+image=$(realpath "${1:?system.tar.zst}")
+pub=$(realpath "${2:?operator.pub}")
+mac=${3:?LAN MAC of target}
+out=$(realpath -m "${4:?new private directory}")
+[[ $mac =~ ^[[:xdigit:]][02468aAcCeE](:[[:xdigit:]]{2}){5}$ && $mac != 00:00:00:00:00:00 ]]
+[[ $(awk 'END {print NR}' "$pub") == 1 ]]
+grep -q '^ssh-ed25519 ' "$pub"
+ssh-keygen -lf "$pub" >/dev/null
+mkdir -m 700 "$out"
+zstd -dc "$image" > "$out/base.tar"
+cp "$pub" "$out/operator.pub"
+ssh-keygen -q -t ed25519 -N '' -C ds213j-pbs -f "$out/host"
+awk '{print "ds213j-pbs",$1,$2}' "$out/host.pub" > "$out/known_hosts"
+docker run --network none --rm -v "$out:/out" -v "$kit:/kit:ro" pbs-ds213j-boot:local     bash /kit/scripts/inject "$mac" "$(id -u):$(id -g)" "${ROOT_SSH:-0}"

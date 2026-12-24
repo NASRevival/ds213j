@@ -1,0 +1,6 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+require './button';
+for (0..255) { die "bad key $_" if !!power_key(chr($_)) != ($_ == 0x30); }
+print "Power key filter passed\n";

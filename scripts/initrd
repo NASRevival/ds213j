@@ -1,0 +1,20 @@
+#!/bin/bash
+# Called only from the isolated release builder.
+set -euo pipefail
+test -e /.dockerenv
+cd /tmp/root
+v=6.12.121-ds213j2
+test -s boot/vmlinuz-$v
+work=$(mktemp -d)
+gzip -dc boot/loader/initrd.img | (cd "$work" && cpio -idmu --quiet --no-absolute-filenames)
+test -x "$work/init"
+find "$work" -name 10-ds213j.link -delete
+if [[ -f etc/systemd/network/10-ds213j.link ]]; then
+    install -Dm644 etc/systemd/network/10-ds213j.link "$work/usr/lib/systemd/network/10-ds213j.link"
+fi
+(cd "$work" && find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --quiet) | gzip -n -1 > boot/loader/initrd.img
+cp boot/loader/initrd.img boot/initrd.img-$v
+# The Debian-generated initramfs can also include a private network link.
+rm -f boot/initrd.img-*-armmp initrd.img.old vmlinuz.old
+ln -sfn boot/initrd.img-$v initrd.img
+ln -sfn boot/vmlinuz-$v vmlinuz

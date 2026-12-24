@@ -1,0 +1,8 @@
+FROM pbs-ds213j-boot:local
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libext2fs2t64:armhf libcom-err2:armhf libblkid1:armhf libuuid1:armhf \
+    libfdisk1:armhf libsmartcols1:armhf libtinfo6:armhf libreadline8t64:armhf && \
+    cd /tmp && apt-get download e2fsprogs:armhf fdisk:armhf && \
+    for deb in ./*.deb; do dpkg-deb -x "$deb" /opt/armhf; done && \
+    rm -f /tmp/*.deb && rm -rf /var/lib/apt/lists/*

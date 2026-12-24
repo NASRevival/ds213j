@@ -1,0 +1,10 @@
+[Unit]
+Description=Arm the next DS213j RTC wakeup
+After=ds213j-clock.service time-sync.target
+ConditionPathExists=/sys/class/rtc/rtc0/wakealarm
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ds213j/rtc refresh
+Restart=on-failure
+RestartSec=45

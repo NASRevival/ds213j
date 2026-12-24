@@ -1,0 +1,14 @@
+[Unit]
+Description=Signal DS213j boot completion to the MSP430
+ConditionPathExists=/sys/bus/platform/devices/f1012100.poweroff/driver
+After=ssh.service ds213j-store.service
+Requires=ssh.service ds213j-store.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/ds213j/panel ready
+ExecStop=/usr/local/lib/ds213j/panel stopping
+
+[Install]
+WantedBy=multi-user.target

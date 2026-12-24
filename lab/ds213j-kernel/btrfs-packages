@@ -1,0 +1,11 @@
+#!/bin/bash
+# In the Docker builder, download the packages missing from the target root.
+set -euo pipefail
+test -s /target-status
+dpkg --add-architecture armhf
+apt-get update -qq
+apt-get -o APT::Architecture=armhf -o Dir::State::status=/target-status \
+    --no-install-recommends --download-only -y install btrfs-progs:armhf
+cp /var/cache/apt/archives/*armhf.deb /debs/
+cd /debs
+sha256sum *.deb > SHA256SUMS

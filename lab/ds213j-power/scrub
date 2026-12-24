@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+disk=/mnt/datastore/synology
+cd /var/lib/ds213j-maintenance
+[[ $(findmnt -rn --mountpoint "$disk" -o LABEL) == DS213J-PBS ]]
+[[ $(findmnt -rn --mountpoint "$disk" -o FSTYPE) == btrfs ]]
+[[ ! -s /var/log/proxmox-backup/tasks/active ]]
+action=start
+if [[ -f resume-after ]]; then
+    action=resume
+    mv resume-after pending
+else
+    touch pending
+    : > last.log
+fi
+date -Is >> last.log
+# Keep the timer interlocked even during cancellation or after a failed scrub.
+btrfs scrub "$action" -B -d "$disk" >>last.log 2>&1 &
+worker=$!
+trap 'btrfs scrub cancel "$disk" || true; exit 1' TERM INT
+(
+    sleep 600
+    btrfs scrub status -d "$disk" >>last.log 2>&1
+) &
+sample=$!
+rc=0
+wait "$worker" || rc=$?
+kill "$sample" 2>/dev/null || true
+wait "$sample" || true
+btrfs scrub status "$disk" >>last.log
+cat last.log
+(( rc == 0 )) || exit "$rc"
+date +%s > success.tmp
+mv success.tmp success
+rm -f pending

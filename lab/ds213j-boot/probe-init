@@ -1,0 +1,27 @@
+#!/bin/busybox sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+exec </dev/console >/dev/console 2>&1
+echo "DS213J_DISK_KERNEL_OK $(uname -r) $(tr -d '\000' </proc/device-tree/model)"
+hostname ds213j-boot-test
+root_flag=-w
+if [ -f /etc/ds213j-recovery ]; then
+    export PATH=/sbin:/bin
+    hostname ds213j-recovery
+    root_flag=
+    for driver in sata_mv sd_mod crc32c_generic ext4 virtio_mmio virtio_blk; do modprobe "$driver" || true; done
+fi
+/sbin/dropbear -E -s $root_flag -j -k -P /run/dropbear.pid -r /etc/dropbear/hostkey || exit 1
+for driver in mvmdio marvell mvneta virtio_mmio virtio_net; do modprobe "$driver" || true; done
+for nic in /sys/class/net/*; do
+    nic=${nic##*/}
+    [ "$nic" != lo ] || continue
+    ip link set "$nic" up
+    udhcpc -b -i "$nic" -x "hostname:$(hostname)" -s /dhcp
+done
+while :; do sleep 3600; done

@@ -1,0 +1,10 @@
+[Unit]
+Description=Scrub DS213j Btrfs RAID1 and record throughput
+RequiresMountsFor=/mnt/datastore/synology
+After=ds213j-store.service
+
+[Service]
+Type=exec
+StateDirectory=ds213j-maintenance
+ExecStart=/usr/local/lib/ds213j/scrub
+TimeoutStopSec=120
