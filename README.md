@@ -15,6 +15,35 @@ Der Start aus dem Flash ersetzt den DSM-Kernel. Andere Modelle sind ungetestet.
 | Funktionsumfang und Grenzen des Kandidaten | [Tests](TESTS.md) |
 | Vor einer öffentlichen Freigabe | [Freigabe](RELEASE.md) |
 
+## Messwerte auf der DS213j
+
+Die DS213j holte Sicherungen von einem zweiten PBS-Server ab. Die Werte
+stammen aus erfolgreichen PBS-Aufgaben auf echter Hardware mit einem
+Armada-370-Kern und 512 MiB RAM. Sie messen den Pull zwischen zwei
+PBS-Servern. Ein direktes Backup von Proxmox VE kann andere Werte erreichen.
+
+| PBS-Aufgabe | Datenmenge | Laufzeit | Durchsatz |
+|---|---:|---:|---:|
+| Pull ohne gleichzeitige Verifizierung | 229,39 GiB | 11 h 34 min | 5,65 MiB/s |
+| Pull während der Verifizierung | 66,47 GiB | 7 h 31 min | 2,52 MiB/s |
+| Pull während der Verifizierung | 46,45 GiB | 6 h 27 min | 2,05 MiB/s |
+| Verifizierung, gelesene Daten | 2,52 TiB | 79 h 43 min | 9,22 MiB/s |
+
+**Für den Betrieb empfehlen wir getrennte Zeitfenster für Sync und
+Verifizierung.** Die beiden überlappenden Pulls waren langsamer.
+Da die Datenbestände unterschiedlich waren, lässt sich der Anteil der
+Verifizierung an der Verlangsamung aus diesen Läufen allein nicht bestimmen.
+
+Die Pull-Raten stammen aus der jeweiligen PBS-Zusammenfassung. Die
+Laufzeiten zeigen die gesamte Zeit vom Start bis zum Abschluss der Aufgabe.
+PBS berechnet die Pull-Rate mit der intern gemessenen Übertragungszeit.
+
+Die Verifizierung erreichte 28 von 28 Backup-Gruppen und endete mit
+`TASK OK`. Ein gesperrter Snapshot wurde übersprungen. Für die geprüften
+Daten meldete PBS keine Fehler. Für die Leserate haben wir die gelesenen
+MiB aus 862 Protokollzeilen addiert und durch die gesamte Laufzeit geteilt.
+Nach dem Dekodieren entsprachen die Daten rund 3,44 TiB oder 12,57 MiB/s.
+
 ## PBS für mehrere Architekturen
 
 Der Quellstand bleibt ohne Optionen unverändert. CONFIG_ARM32=1 aktiviert den ARM-Port. CONFIG_DS213J=1 schließt diesen ein und wählt die Board-Optimierungen. Siehe [Build-Profile](https://github.com/NASRevival/proxmox-backup/tree/master/lab/arm-build). Die fertigen RC1-Binärdateien sind weiterhin ausschließlich für die DS213j bestimmt.
