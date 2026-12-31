@@ -89,7 +89,9 @@ if (( uptime - previous < 900 || now - $(stat -c %Y "$active") < 900 )); then
     echo "$previous" > "$marker"
     exit 0
 fi
-/usr/local/lib/ds213j/wol
+if [[ ! -f /etc/ds213j-wol-at-boot-only ]]; then
+    /usr/local/lib/ds213j/wol
+fi
 if [[ -f /etc/systemd/system/ds213j-hourly.timer ]]; then
     /usr/local/lib/ds213j/rtc halt || { rc=$?; if (( rc == 75 )); then exit 0; fi; exit "$rc"; }
 else

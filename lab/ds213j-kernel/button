@@ -5,6 +5,10 @@ $|=1;
 sub power_key { return $_[0] eq '0'; }
 sub run {
     open my $tty, '<', '/dev/ttyS1' or die $!;
+    # Recovery is configured by ExecStartPre. Finish with steady power
+    # while the listener keeps the serial port open across the write.
+    sleep 1;
+    system('/usr/local/lib/ds213j/panel','ready')==0 or warn "Power LED setup failed\n";
     print "Listening for MSP430 power button\n";
     while (sysread($tty,my $byte,1)) {
         next unless power_key($byte);

@@ -7,6 +7,7 @@ cd "$tmp"
 # Replace only the board inputs, serial line and PHY in a disposable copy.
 sed -e 's@/proc/device-tree/compatible@compatible@g' \
     -e 's@/proc/tty/driver/serial@serial@g' \
+    -e 's@/etc/ds213j-wol-at-boot-only@boot-only@g' \
     -e 's@/dev/ttyS1@uart@g' \
     -e 's@^stty .*@:@' \
     -e 's@/usr/local/lib/ds213j/wol@./wol@g' "$OLDPWD/panel" > panel
@@ -23,7 +24,21 @@ check ready 4
 check recovery q
 check stopping l5
 WOL_RC=1 check stopping 5
+touch boot-only
+printf '#!/bin/sh\ntouch unexpected-call\n' > wol
+check stopping 5
+[[ ! -e unexpected-call ]]
 echo other > compatible
 : > uart
 if sh panel stopping || [[ -s uart ]]; then exit 1; fi
 echo 'UART sequence and board guard passed'
+
+# A listener on an empty UART must request steady power before reaching EOF.
+sed -e 's@/dev/ttyS1@uart@g' \
+    -e 's@/usr/local/lib/ds213j/panel@./mock-panel@g' "$OLDPWD/button" > button
+printf '#!/bin/sh\necho "$1" >> commands\n' > mock-panel
+chmod +x mock-panel
+if perl button 2> errors; then exit 1; fi
+grep -q '^Controller disconnected' errors
+printf 'ready\n' | cmp - commands
+echo 'Button startup passed'
