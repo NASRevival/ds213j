@@ -10,7 +10,9 @@ case "$1" in
     stopping)
         # DSM arms standby power on the MSP430 with lowercase L (0x6c).
         # Only send it after the PHY accepts and reports Magic Packet wake.
-        if /usr/local/lib/ds213j/wol; then
+        if [ -f /etc/ds213j-wol-at-boot-only ]; then
+            echo "Keeping boot-time WoL settings"
+        elif /usr/local/lib/ds213j/wol; then
             printf '%s' l >&3
             sleep 1
         else
@@ -20,3 +22,5 @@ case "$1" in
         ;;
     *) exit 2 ;;
 esac
+# Allow the byte to leave the UART before the last descriptor closes.
+sleep 1
